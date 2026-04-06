@@ -72,11 +72,15 @@ export PATH="$HOME/.daml/bin:/opt/homebrew/opt/openjdk@17/bin:$PATH"
 
 ## Build & Test
 
+Commands must be run from inside a package directory, not from the repo root.
+
 ```shell
-# From src/oracle/main — builds common + oracle packages
+# Build
+cd src/oracle/main
 daml build
 
-# From src/oracle/test — runs all 21 tests against local DAML ledger
+# Test (21 tests)
+cd ../test
 daml test
 ```
 
