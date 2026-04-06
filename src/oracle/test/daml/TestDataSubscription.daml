@@ -1,0 +1,129 @@
+-- | Tests for DataSubscription — propose-accept pattern.
+module TestDataSubscription where
+
+import Daml.Script
+import TrufOracle.DataSubscription
+
+-- | Full subscription lifecycle: request → approve → unsubscribe
+testSubscriptionLifecycle : Script ()
+testSubscriptionLifecycle = script do
+  truflation <- allocateParty "Truflation"
+  jpmorgan <- allocateParty "JPMorgan"
+
+  -- JPMorgan requests subscription
+  reqCid <- submit jpmorgan do
+    createCmd SubscriptionRequest with
+      requester = jpmorgan
+      provider = truflation
+      streamId = "us_cpi_yoy"
+
+  -- Truflation approves
+  subCid <- submit truflation do
+    exerciseCmd reqCid ApproveSubscription
+
+  -- Subscription exists and is active
+  sub <- queryContractId truflation subCid
+  case sub of
+    Some s -> do
+      assert (s.active == True)
+      assert (s.subscriber == jpmorgan)
+    None -> abort "Subscription not found"
+
+  -- Subscriber can unsubscribe
+  submit jpmorgan do
+    exerciseCmd subCid Unsubscribe
+
+  return ()
+
+-- | Provider can reject a subscription request
+testRejectSubscription : Script ()
+testRejectSubscription = script do
+  truflation <- allocateParty "Truflation"
+  unknown <- allocateParty "Unknown"
+
+  reqCid <- submit unknown do
+    createCmd SubscriptionRequest with
+      requester = unknown
+      provider = truflation
+      streamId = "us_cpi_yoy"
+
+  -- Provider rejects
+  submit truflation do
+    exerciseCmd reqCid RejectSubscription
+
+  return ()
+
+-- | Provider can deactivate and reactivate subscription
+testDeactivateReactivate : Script ()
+testDeactivateReactivate = script do
+  truflation <- allocateParty "Truflation"
+  subscriber <- allocateParty "Subscriber"
+
+  reqCid <- submit subscriber do
+    createCmd SubscriptionRequest with
+      requester = subscriber
+      provider = truflation
+      streamId = "us_cpi_yoy"
+
+  subCid <- submit truflation do
+    exerciseCmd reqCid ApproveSubscription
+
+  -- Deactivate
+  deactivatedCid <- submit truflation do
+    exerciseCmd subCid Deactivate
+
+  deactivated <- queryContractId truflation deactivatedCid
+  case deactivated of
+    Some s -> assert (s.active == False)
+    None -> abort "Deactivated sub not found"
+
+  -- Reactivate
+  reactivatedCid <- submit truflation do
+    exerciseCmd deactivatedCid Reactivate
+
+  reactivated <- queryContractId truflation reactivatedCid
+  case reactivated of
+    Some s -> assert (s.active == True)
+    None -> abort "Reactivated sub not found"
+
+  return ()
+
+-- | Subscriber cannot approve their own request
+testSubscriberCannotSelfApprove : Script ()
+testSubscriberCannotSelfApprove = script do
+  truflation <- allocateParty "Truflation"
+  subscriber <- allocateParty "Subscriber"
+
+  reqCid <- submit subscriber do
+    createCmd SubscriptionRequest with
+      requester = subscriber
+      provider = truflation
+      streamId = "us_cpi_yoy"
+
+  -- Subscriber cannot approve their own request
+  submitMustFail subscriber do
+    exerciseCmd reqCid ApproveSubscription
+
+  return ()
+
+-- | Non-provider cannot deactivate subscription
+testNonProviderCannotDeactivate : Script ()
+testNonProviderCannotDeactivate = script do
+  truflation <- allocateParty "Truflation"
+  subscriber <- allocateParty "Subscriber"
+  attacker <- allocateParty "Attacker"
+
+  reqCid <- submit subscriber do
+    createCmd SubscriptionRequest with
+      requester = subscriber
+      provider = truflation
+      streamId = "us_cpi_yoy"
+
+  subCid <- submit truflation do
+    exerciseCmd reqCid ApproveSubscription
+
+  -- Attacker cannot deactivate
+  submitMustFail attacker do
+    exerciseCmd subCid Deactivate
+
+  return ()

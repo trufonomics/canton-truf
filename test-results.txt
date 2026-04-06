@@ -1,0 +1,57 @@
+[4;1m
+Test Summary[m
+
+daml/TestComposedSnapshot.daml:testNonProviderCannotPublish: ok, 0 active contracts, 1 transactions.
+daml/TestComposedSnapshot.daml:testPublishSnapshot: ok, 1 active contracts, 1 transactions.
+daml/TestComposedSnapshot.daml:testSupersedeSnapshot: ok, 1 active contracts, 2 transactions.
+daml/TestDataSubscription.daml:testRejectSubscription: ok, 0 active contracts, 2 transactions.
+daml/TestDataSubscription.daml:testSubscriberCannotSelfApprove: ok, 1 active contracts, 2 transactions.
+daml/TestDataSubscription.daml:testNonProviderCannotDeactivate: ok, 1 active contracts, 3 transactions.
+daml/TestDataSubscription.daml:testDeactivateReactivate: ok, 1 active contracts, 4 transactions.
+daml/TestDataSubscription.daml:testSubscriptionLifecycle: ok, 0 active contracts, 3 transactions.
+daml/TestEndToEnd.daml:testFullLifecycle: ok, 8 active contracts, 13 transactions.
+daml/TestPrimitiveObservation.daml:testCannotImpersonateProvider: ok, 0 active contracts, 1 transactions.
+daml/TestPrimitiveObservation.daml:testCannotReverseTime: ok, 1 active contracts, 2 transactions.
+daml/TestPrimitiveObservation.daml:testMultipleStreams: ok, 2 active contracts, 2 transactions.
+daml/TestPrimitiveObservation.daml:testNonProviderCannotSupersede: ok, 1 active contracts, 2 transactions.
+daml/TestPrimitiveObservation.daml:testPublishObservation: ok, 1 active contracts, 1 transactions.
+daml/TestPrimitiveObservation.daml:testSupersedeObservation: ok, 1 active contracts, 2 transactions.
+daml/TestTaxonomyDefinition.daml:testCreateTaxonomy: ok, 1 active contracts, 1 transactions.
+daml/TestTaxonomyDefinition.daml:testEmptyTaxonomyFails: ok, 0 active contracts, 1 transactions.
+daml/TestTaxonomyDefinition.daml:testGroupSequenceMustIncrease: ok, 1 active contracts, 3 transactions.
+daml/TestTaxonomyDefinition.daml:testNegativeWeightFails: ok, 0 active contracts, 1 transactions.
+daml/TestTaxonomyDefinition.daml:testNonProviderCannotModify: ok, 1 active contracts, 3 transactions.
+daml/TestTaxonomyDefinition.daml:testSupersedeTaxonomy: ok, 1 active contracts, 2 transactions.
+Modules internal to this package:
+- Internal templates
+  0 defined
+  0 (100.0%) created
+- Internal template choices
+  0 defined
+  0 (100.0%) exercised
+- Internal interface implementations
+  0 defined
+    0 internal interfaces
+    0 external interfaces
+- Internal interface choices
+  0 defined
+  0 (100.0%) exercised
+Modules external to this package:
+- External templates
+  0 defined
+  0 (100.0%) created in any tests
+  0 (100.0%) created in internal tests
+  0 (100.0%) created in external tests
+- External template choices
+  0 defined
+  0 (100.0%) exercised in any tests
+  0 (100.0%) exercised in internal tests
+  0 (100.0%) exercised in external tests
+- External interface implementations
+  0 defined
+- External interface choices
+  0 defined
+  0 (100.0%) exercised in any tests
+  0 (100.0%) exercised in internal tests
+  0 (100.0%) exercised in external tests
+

@@ -1,0 +1,4 @@
+packages:
+  - src/common/main
+  - src/oracle/main
+  - src/oracle/test

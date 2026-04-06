@@ -1,0 +1,36 @@
+-- | A single data point for a primitive stream.
+-- Maps to TRUF's `primitive_events` table.
+-- Uses explicit disclosure for scalable delivery to subscribers.
+module TrufOracle.PrimitiveObservation where
+
+-- | Published observation for a primitive data stream.
+-- Provider is sole signatory — subscribers access via explicit disclosure.
+template PrimitiveObservation
+  with
+    provider    : Party       -- the oracle (signatory)
+    streamId    : Text        -- e.g., "st5818d5d1a8668c9b42c5c42aa5e586"
+    value       : Decimal     -- e.g., 84073.49
+    eventTime   : Int         -- unix timestamp of the observation
+    publishedAt : Int         -- unix timestamp when published to Canton
+  where
+    signatory provider
+
+
+    -- Non-consuming: let disclosed parties read without archiving
+    nonconsuming choice GetValue : (Decimal, Int)
+      controller provider
+      do return (value, eventTime)
+
+    -- Provider publishes a new value (consuming: archives old observation)
+    choice Supersede : ContractId PrimitiveObservation
+      with
+        newValue       : Decimal
+        newEventTime   : Int
+        newPublishedAt : Int
+      controller provider
+      do
+        assertMsg "Event time must advance" (newEventTime >= eventTime)
+        create this with
+          value = newValue
+          eventTime = newEventTime
+          publishedAt = newPublishedAt

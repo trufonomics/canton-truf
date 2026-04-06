@@ -1,0 +1,50 @@
+-- | Subscription management using the propose-accept pattern.
+-- Subscriber requests access, provider approves.
+-- Once active, provider explicitly discloses observations to subscriber.
+module TrufOracle.DataSubscription where
+
+-- | A subscription request from a consumer to a data provider.
+template SubscriptionRequest
+  with
+    requester : Party
+    provider  : Party
+    streamId  : Text
+  where
+    signatory requester
+    observer provider
+
+    choice ApproveSubscription : ContractId DataSubscription
+      controller provider
+      do
+        create DataSubscription with
+          provider
+          subscriber = requester
+          streamId
+          active = True
+
+    choice RejectSubscription : ()
+      controller provider
+      do return ()
+
+-- | Active subscription — provider will disclose observations to subscriber.
+template DataSubscription
+  with
+    provider   : Party
+    subscriber : Party
+    streamId   : Text
+    active     : Bool
+  where
+    signatory provider, subscriber
+
+
+    choice Unsubscribe : ()
+      controller subscriber
+      do return ()
+
+    choice Deactivate : ContractId DataSubscription
+      controller provider
+      do create this with active = False
+
+    choice Reactivate : ContractId DataSubscription
+      controller provider
+      do create this with active = True

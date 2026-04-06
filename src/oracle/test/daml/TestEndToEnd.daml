@@ -1,0 +1,146 @@
+-- | End-to-end test: full TRUF oracle lifecycle on Canton.
+-- Provider publishes primitives, defines taxonomy, publishes composed snapshot.
+-- Subscriber requests and receives data access.
+module TestEndToEnd where
+
+import Daml.Script
+import TrufOracle.StreamDefinition
+import TrufOracle.PrimitiveObservation
+import TrufOracle.TaxonomyDefinition
+import TrufOracle.ComposedSnapshot
+import TrufOracle.DataSubscription
+
+-- | Full lifecycle: streams → observations → taxonomy → snapshot → subscription
+testFullLifecycle : Script ()
+testFullLifecycle = script do
+  -- Parties
+  truflation <- allocateParty "Truflation"
+  cumberland <- allocateParty "Cumberland"
+
+  -- 1. Define streams
+  submit truflation do
+    createCmd StreamDefinition with
+      provider = truflation
+      streamId = "housing_index"
+      name = "US Housing Index"
+      category = "inflation"
+      streamType = Primitive
+      frequency = "daily"
+      methodology = "Zillow + Redfin composite"
+
+  submit truflation do
+    createCmd StreamDefinition with
+      provider = truflation
+      streamId = "transport_index"
+      name = "US Transport Index"
+      category = "inflation"
+      streamType = Primitive
+      frequency = "daily"
+      methodology = "AAA gas prices + BLS vehicle data"
+
+  submit truflation do
+    createCmd StreamDefinition with
+      provider = truflation
+      streamId = "us_inflation_index"
+      name = "US Inflation Index"
+      category = "inflation"
+      streamType = Composed
+      frequency = "daily"
+      methodology = "Weighted average of 12 sub-indexes"
+
+  -- 2. Publish primitive observations
+  housingCid <- submit truflation do
+    createCmd PrimitiveObservation with
+      provider = truflation
+      streamId = "housing_index"
+      value = 312.45
+      eventTime = 1712448000
+      publishedAt = 1712448060
+
+  transportCid <- submit truflation do
+    createCmd PrimitiveObservation with
+      provider = truflation
+      streamId = "transport_index"
+      value = 289.73
+      eventTime = 1712448000
+      publishedAt = 1712448060
+
+  -- 3. Define taxonomy (housing 60%, transport 40% for simplicity)
+  taxCid <- submit truflation do
+    createCmd TaxonomyDefinition with
+      provider = truflation
+      parentStreamId = "us_inflation_index"
+      items =
+        [ TaxonomyItem "housing_index" truflation 0.60
+        , TaxonomyItem "transport_index" truflation 0.40
+        ]
+      groupSequence = 1
+      startTime = 1712448000
+
+  -- 4. Publish composed snapshot (pre-computed: 312.45*0.6 + 289.73*0.4 = 303.362)
+  snapCid <- submit truflation do
+    createCmd ComposedSnapshot with
+      provider = truflation
+      streamId = "us_inflation_index"
+      value = 303.362
+      eventTime = 1712448000
+      publishedAt = 1712448090
+      taxonomyVersion = 1
+      primitivesHash = "h312.45_t289.73"
+
+  -- 5. Cumberland subscribes
+  reqCid <- submit cumberland do
+    createCmd SubscriptionRequest with
+      requester = cumberland
+      provider = truflation
+      streamId = "us_inflation_index"
+
+  subCid <- submit truflation do
+    exerciseCmd reqCid ApproveSubscription
+
+  -- 6. Verify everything exists
+  snap <- queryContractId truflation snapCid
+  case snap of
+    Some s -> assert (s.value == 303.362)
+    None -> abort "Snapshot missing"
+
+  sub <- queryContractId truflation subCid
+  case sub of
+    Some s -> do
+      assert (s.active == True)
+      assert (s.subscriber == cumberland)
+    None -> abort "Subscription missing"
+
+  -- 7. Update: new day, new values
+  submit truflation do
+    exerciseCmd housingCid Supersede with
+      newValue = 313.10
+      newEventTime = 1712534400
+      newPublishedAt = 1712534460
+
+  submit truflation do
+    exerciseCmd transportCid Supersede with
+      newValue = 288.50
+      newEventTime = 1712534400
+      newPublishedAt = 1712534460
+
+  -- New composed snapshot (313.10*0.6 + 288.50*0.4 = 303.26)
+  submit truflation do
+    exerciseCmd snapCid SupersedeSnapshot with
+      newValue = 303.26
+      newEventTime = 1712534400
+      newPublishedAt = 1712534490
+      newTaxonomyVersion = 1
+      newPrimitivesHash = "h313.10_t288.50"
+
+  -- 8. Taxonomy reweighting (BLS annual revision)
+  submit truflation do
+    exerciseCmd taxCid SupersedeTaxonomy with
+      newItems =
+        [ TaxonomyItem "housing_index" truflation 0.65
+        , TaxonomyItem "transport_index" truflation 0.35
+        ]
+      newGroupSequence = 2
+      newStartTime = 1712534400
+
+  return ()

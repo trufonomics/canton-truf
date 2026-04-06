@@ -1,0 +1,31 @@
+-- | Stream metadata — created once per stream, updated rarely.
+-- Maps to TRUF's `streams` table.
+module TrufOracle.StreamDefinition where
+
+data StreamType = Primitive | Composed
+  deriving (Eq, Show)
+
+-- | Defines a data stream on Canton, mirroring a TRUF Network stream.
+template StreamDefinition
+  with
+    provider    : Party       -- the oracle / data provider (signatory)
+    streamId    : Text        -- e.g., "st37ad83c0b92c7419925b7633c0e62"
+    name        : Text        -- e.g., "US Inflation Index"
+    category    : Text        -- e.g., "inflation"
+    streamType  : StreamType  -- Primitive or Composed
+    frequency   : Text        -- "daily", "monthly", "real-time"
+    methodology : Text        -- how the value is derived
+  where
+    signatory provider
+
+
+    -- Provider can update metadata (archive + create new)
+    choice UpdateMetadata : ContractId StreamDefinition
+      with
+        newMethodology : Text
+        newFrequency   : Text
+      controller provider
+      do
+        create this with
+          methodology = newMethodology
+          frequency = newFrequency

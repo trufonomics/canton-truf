@@ -1,0 +1,153 @@
+-- | Tests for PrimitiveObservation — publish, supersede, authorization.
+module TestPrimitiveObservation where
+
+import Daml.Script
+import TrufOracle.PrimitiveObservation
+
+-- | Provider can publish an observation
+testPublishObservation : Script ()
+testPublishObservation = script do
+  truflation <- allocateParty "Truflation"
+
+  cid <- submit truflation do
+    createCmd PrimitiveObservation with
+      provider = truflation
+      streamId = "us_cpi_yoy"
+      value = 3.2
+      eventTime = 1712448000
+      publishedAt = 1712448060
+
+  -- Verify the observation exists
+  obs <- queryContractId truflation cid
+  case obs of
+    Some o -> do
+      assert (o.value == 3.2)
+      assert (o.streamId == "us_cpi_yoy")
+    None -> abort "Observation not found"
+
+  return ()
+
+-- | Provider can supersede with a new value
+testSupersedeObservation : Script ()
+testSupersedeObservation = script do
+  truflation <- allocateParty "Truflation"
+
+  cid1 <- submit truflation do
+    createCmd PrimitiveObservation with
+      provider = truflation
+      streamId = "us_cpi_yoy"
+      value = 3.2
+      eventTime = 1712448000
+      publishedAt = 1712448060
+
+  -- Supersede with updated value
+  cid2 <- submit truflation do
+    exerciseCmd cid1 Supersede with
+      newValue = 3.1
+      newEventTime = 1712534400
+      newPublishedAt = 1712534460
+
+  -- Old contract should be archived
+  oldObs <- queryContractId truflation cid1
+  assert (oldObs == None)
+
+  -- New contract should exist with updated value
+  newObs <- queryContractId truflation cid2
+  case newObs of
+    Some o -> do
+      assert (o.value == 3.1)
+      assert (o.eventTime == 1712534400)
+    None -> abort "Superseded observation not found"
+
+  return ()
+
+-- | Non-provider cannot supersede
+testNonProviderCannotSupersede : Script ()
+testNonProviderCannotSupersede = script do
+  truflation <- allocateParty "Truflation"
+  attacker <- allocateParty "Attacker"
+
+  cid <- submit truflation do
+    createCmd PrimitiveObservation with
+      provider = truflation
+      streamId = "us_cpi_yoy"
+      value = 3.2
+      eventTime = 1712448000
+      publishedAt = 1712448060
+
+  -- Attacker cannot supersede
+  submitMustFail attacker do
+    exerciseCmd cid Supersede with
+      newValue = 999.0
+      newEventTime = 1712534400
+      newPublishedAt = 1712534460
+
+  return ()
+
+-- | Cannot supersede with earlier event time
+testCannotReverseTime : Script ()
+testCannotReverseTime = script do
+  truflation <- allocateParty "Truflation"
+
+  cid <- submit truflation do
+    createCmd PrimitiveObservation with
+      provider = truflation
+      streamId = "us_cpi_yoy"
+      value = 3.2
+      eventTime = 1712448000
+      publishedAt = 1712448060
+
+  -- Cannot go backwards in time
+  submitMustFail truflation do
+    exerciseCmd cid Supersede with
+      newValue = 3.0
+      newEventTime = 1712400000  -- earlier than 1712448000
+      newPublishedAt = 1712534460
+
+  return ()
+
+-- | Multiple streams from same provider
+testMultipleStreams : Script ()
+testMultipleStreams = script do
+  truflation <- allocateParty "Truflation"
+
+  cpiCid <- submit truflation do
+    createCmd PrimitiveObservation with
+      provider = truflation
+      streamId = "us_cpi_yoy"
+      value = 3.2
+      eventTime = 1712448000
+      publishedAt = 1712448060
+
+  goldCid <- submit truflation do
+    createCmd PrimitiveObservation with
+      provider = truflation
+      streamId = "gold_usd"
+      value = 2340.50
+      eventTime = 1712448000
+      publishedAt = 1712448060
+
+  -- Both exist independently
+  cpiObs <- queryContractId truflation cpiCid
+  goldObs <- queryContractId truflation goldCid
+  assert (cpiObs /= None)
+  assert (goldObs /= None)
+
+  return ()
+
+-- | Non-provider cannot create observation for another provider's stream
+testCannotImpersonateProvider : Script ()
+testCannotImpersonateProvider = script do
+  truflation <- allocateParty "Truflation"
+  fake <- allocateParty "FakeOracle"
+
+  -- Fake cannot create observation claiming to be truflation
+  submitMustFail fake do
+    createCmd PrimitiveObservation with
+      provider = truflation  -- claiming to be truflation
+      streamId = "us_cpi_yoy"
+      value = 999.0
+      eventTime = 1712448000
+      publishedAt = 1712448060
+
+  return ()

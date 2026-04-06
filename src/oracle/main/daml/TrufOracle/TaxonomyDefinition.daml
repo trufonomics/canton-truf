@@ -1,0 +1,43 @@
+-- | Taxonomy definition for composed streams.
+-- Maps to TRUF's `taxonomies` table.
+-- Versioned via groupSequence — highest sequence for a given (stream, startTime) wins.
+module TrufOracle.TaxonomyDefinition where
+
+-- | A single child entry in a taxonomy.
+data TaxonomyItem = TaxonomyItem
+  with
+    childStreamId : Text      -- child stream ID (primitive or composed)
+    childProvider : Party     -- child stream's provider
+    weight        : Decimal   -- weight >= 0
+  deriving (Eq, Show)
+
+-- | Defines the composition of a composed stream at a point in time.
+-- Taxonomy versioning: archive old definition, create new with incremented groupSequence.
+template TaxonomyDefinition
+  with
+    provider       : Party            -- parent stream provider (signatory)
+    parentStreamId : Text             -- the composed stream this taxonomy belongs to
+    items          : [TaxonomyItem]   -- children with weights
+    groupSequence  : Int              -- version number (monotonically increasing)
+    startTime      : Int              -- unix timestamp when this definition takes effect
+  where
+    signatory provider
+
+
+    ensure
+      not (null items)
+        && all (\i -> i.weight >= 0.0) items
+
+    -- Provider can supersede with a new version
+    choice SupersedeTaxonomy : ContractId TaxonomyDefinition
+      with
+        newItems         : [TaxonomyItem]
+        newGroupSequence : Int
+        newStartTime     : Int
+      controller provider
+      do
+        assertMsg "Group sequence must increase" (newGroupSequence > groupSequence)
+        create this with
+          items = newItems
+          groupSequence = newGroupSequence
+          startTime = newStartTime

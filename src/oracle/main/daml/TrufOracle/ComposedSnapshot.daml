@@ -1,0 +1,40 @@
+-- | Pre-computed composed stream value.
+-- Published by the off-ledger aggregation service after evaluating
+-- the taxonomy tree against current primitive observations.
+-- Maps to TRUF's `tn_cache` (production read path, not the 680-line CTE fallback).
+module TrufOracle.ComposedSnapshot where
+
+-- | A pre-computed composed value. Subscribers access via explicit disclosure.
+template ComposedSnapshot
+  with
+    provider        : Party     -- the oracle (signatory)
+    streamId        : Text      -- composed stream ID
+    value           : Decimal   -- weighted average result
+    eventTime       : Int       -- unix timestamp of the observation
+    publishedAt     : Int       -- unix timestamp when published to Canton
+    taxonomyVersion : Int       -- groupSequence used for computation
+    primitivesHash  : Text      -- hash of input primitive values (for verification)
+  where
+    signatory provider
+
+
+    nonconsuming choice GetSnapshot : (Decimal, Int, Int, Text)
+      controller provider
+      do return (value, eventTime, taxonomyVersion, primitivesHash)
+
+    -- Aggregation service publishes updated value
+    choice SupersedeSnapshot : ContractId ComposedSnapshot
+      with
+        newValue           : Decimal
+        newEventTime       : Int
+        newPublishedAt     : Int
+        newTaxonomyVersion : Int
+        newPrimitivesHash  : Text
+      controller provider
+      do
+        create this with
+          value = newValue
+          eventTime = newEventTime
+          publishedAt = newPublishedAt
+          taxonomyVersion = newTaxonomyVersion
+          primitivesHash = newPrimitivesHash

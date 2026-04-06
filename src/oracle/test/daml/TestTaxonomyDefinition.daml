@@ -1,0 +1,163 @@
+-- | Tests for TaxonomyDefinition — composed stream weight management.
+module TestTaxonomyDefinition where
+
+import Daml.Script
+import TrufOracle.TaxonomyDefinition
+
+-- | Provider can create a taxonomy
+testCreateTaxonomy : Script ()
+testCreateTaxonomy = script do
+  truflation <- allocateParty "Truflation"
+
+  cid <- submit truflation do
+    createCmd TaxonomyDefinition with
+      provider = truflation
+      parentStreamId = "us_inflation_index"
+      items =
+        [ TaxonomyItem "housing" truflation 0.232
+        , TaxonomyItem "transport" truflation 0.198
+        , TaxonomyItem "food" truflation 0.153
+        ]
+      groupSequence = 1
+      startTime = 1712448000
+
+  tax <- queryContractId truflation cid
+  case tax of
+    Some t -> do
+      assert (length t.items == 3)
+      assert (t.groupSequence == 1)
+    None -> abort "Taxonomy not found"
+
+  return ()
+
+-- | Taxonomy must have at least one item
+testEmptyTaxonomyFails : Script ()
+testEmptyTaxonomyFails = script do
+  truflation <- allocateParty "Truflation"
+
+  submitMustFail truflation do
+    createCmd TaxonomyDefinition with
+      provider = truflation
+      parentStreamId = "us_inflation_index"
+      items = []
+      groupSequence = 1
+      startTime = 1712448000
+
+  return ()
+
+-- | Negative weights are rejected
+testNegativeWeightFails : Script ()
+testNegativeWeightFails = script do
+  truflation <- allocateParty "Truflation"
+
+  submitMustFail truflation do
+    createCmd TaxonomyDefinition with
+      provider = truflation
+      parentStreamId = "us_inflation_index"
+      items =
+        [ TaxonomyItem "housing" truflation (-0.232)
+        ]
+      groupSequence = 1
+      startTime = 1712448000
+
+  return ()
+
+-- | Supersede taxonomy with new version
+testSupersedeTaxonomy : Script ()
+testSupersedeTaxonomy = script do
+  truflation <- allocateParty "Truflation"
+
+  cid1 <- submit truflation do
+    createCmd TaxonomyDefinition with
+      provider = truflation
+      parentStreamId = "us_inflation_index"
+      items =
+        [ TaxonomyItem "housing" truflation 0.232
+        , TaxonomyItem "transport" truflation 0.198
+        ]
+      groupSequence = 1
+      startTime = 1712448000
+
+  -- Supersede with new weights (e.g., BLS reweighting)
+  cid2 <- submit truflation do
+    exerciseCmd cid1 SupersedeTaxonomy with
+      newItems =
+        [ TaxonomyItem "housing" truflation 0.240
+        , TaxonomyItem "transport" truflation 0.190
+        , TaxonomyItem "energy" truflation 0.070
+        ]
+      newGroupSequence = 2
+      newStartTime = 1712534400
+
+  -- Old archived, new exists
+  old <- queryContractId truflation cid1
+  new <- queryContractId truflation cid2
+  assert (old == None)
+  case new of
+    Some t -> do
+      assert (length t.items == 3)
+      assert (t.groupSequence == 2)
+    None -> abort "Superseded taxonomy not found"
+
+  return ()
+
+-- | Group sequence must increase on supersede
+testGroupSequenceMustIncrease : Script ()
+testGroupSequenceMustIncrease = script do
+  truflation <- allocateParty "Truflation"
+
+  cid <- submit truflation do
+    createCmd TaxonomyDefinition with
+      provider = truflation
+      parentStreamId = "us_inflation_index"
+      items = [ TaxonomyItem "housing" truflation 0.232 ]
+      groupSequence = 5
+      startTime = 1712448000
+
+  -- Cannot supersede with same or lower group sequence
+  submitMustFail truflation do
+    exerciseCmd cid SupersedeTaxonomy with
+      newItems = [ TaxonomyItem "housing" truflation 0.240 ]
+      newGroupSequence = 5
+      newStartTime = 1712534400
+
+  submitMustFail truflation do
+    exerciseCmd cid SupersedeTaxonomy with
+      newItems = [ TaxonomyItem "housing" truflation 0.240 ]
+      newGroupSequence = 3
+      newStartTime = 1712534400
+
+  return ()
+
+-- | Non-provider cannot create or supersede taxonomy
+testNonProviderCannotModify : Script ()
+testNonProviderCannotModify = script do
+  truflation <- allocateParty "Truflation"
+  attacker <- allocateParty "Attacker"
+
+  -- Cannot create taxonomy for another provider
+  submitMustFail attacker do
+    createCmd TaxonomyDefinition with
+      provider = truflation
+      parentStreamId = "us_inflation_index"
+      items = [ TaxonomyItem "housing" truflation 0.232 ]
+      groupSequence = 1
+      startTime = 1712448000
+
+  -- Create real taxonomy
+  cid <- submit truflation do
+    createCmd TaxonomyDefinition with
+      provider = truflation
+      parentStreamId = "us_inflation_index"
+      items = [ TaxonomyItem "housing" truflation 0.232 ]
+      groupSequence = 1
+      startTime = 1712448000
+
+  -- Attacker cannot supersede
+  submitMustFail attacker do
+    exerciseCmd cid SupersedeTaxonomy with
+      newItems = [ TaxonomyItem "housing" truflation 0.999 ]
+      newGroupSequence = 2
+      newStartTime = 1712534400
+
+  return ()

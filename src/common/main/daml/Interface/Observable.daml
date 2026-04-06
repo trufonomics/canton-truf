@@ -1,0 +1,40 @@
+-- | Observer management interface.
+-- Follows Chainlink Canton pattern: add/remove observers dynamically.
+-- First observer is always the primary subscriber (enforced by implementors).
+module Interface.Observable where
+
+import DA.List (head)
+
+data ObservableView = ObservableView
+  with
+    observers : [Party]
+  deriving (Eq, Show)
+
+interface Observable where
+  viewtype ObservableView
+
+  addObserverImpl : Party -> Update (ContractId Observable)
+  removeObserverImpl : Party -> Update (ContractId Observable)
+
+  nonconsuming choice GetObservers : [Party]
+    controller (view this).observers
+    do return (view this).observers
+
+  choice AddObserver : ContractId Observable
+    with
+      newObserver : Party
+    controller (view this).observers
+    do
+      let v = view this
+      assertMsg "Observer already exists" (newObserver `notElem` v.observers)
+      addObserverImpl this newObserver
+
+  choice RemoveObserver : ContractId Observable
+    with
+      oldObserver : Party
+    controller (view this).observers
+    do
+      let v = view this
+      assertMsg "Cannot remove primary observer" (oldObserver /= head v.observers)
+      assertMsg "Observer not found" (oldObserver `elem` v.observers)
+      removeObserverImpl this oldObserver

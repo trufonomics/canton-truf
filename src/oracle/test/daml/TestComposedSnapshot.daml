@@ -1,0 +1,81 @@
+-- | Tests for ComposedSnapshot — pre-computed composed values.
+module TestComposedSnapshot where
+
+import Daml.Script
+import TrufOracle.ComposedSnapshot
+
+-- | Provider can publish a composed snapshot
+testPublishSnapshot : Script ()
+testPublishSnapshot = script do
+  truflation <- allocateParty "Truflation"
+
+  cid <- submit truflation do
+    createCmd ComposedSnapshot with
+      provider = truflation
+      streamId = "us_inflation_index"
+      value = 3.28
+      eventTime = 1712448000
+      publishedAt = 1712448060
+      taxonomyVersion = 1
+      primitivesHash = "abc123def456"
+
+  snap <- queryContractId truflation cid
+  case snap of
+    Some s -> do
+      assert (s.value == 3.28)
+      assert (s.taxonomyVersion == 1)
+    None -> abort "Snapshot not found"
+
+  return ()
+
+-- | Supersede snapshot with new computation
+testSupersedeSnapshot : Script ()
+testSupersedeSnapshot = script do
+  truflation <- allocateParty "Truflation"
+
+  cid1 <- submit truflation do
+    createCmd ComposedSnapshot with
+      provider = truflation
+      streamId = "us_inflation_index"
+      value = 3.28
+      eventTime = 1712448000
+      publishedAt = 1712448060
+      taxonomyVersion = 1
+      primitivesHash = "abc123"
+
+  cid2 <- submit truflation do
+    exerciseCmd cid1 SupersedeSnapshot with
+      newValue = 3.15
+      newEventTime = 1712534400
+      newPublishedAt = 1712534460
+      newTaxonomyVersion = 1
+      newPrimitivesHash = "def456"
+
+  old <- queryContractId truflation cid1
+  new <- queryContractId truflation cid2
+  assert (old == None)
+  case new of
+    Some s -> do
+      assert (s.value == 3.15)
+      assert (s.primitivesHash == "def456")
+    None -> abort "Superseded snapshot not found"
+
+  return ()
+
+-- | Non-provider cannot publish or supersede
+testNonProviderCannotPublish : Script ()
+testNonProviderCannotPublish = script do
+  truflation <- allocateParty "Truflation"
+  attacker <- allocateParty "Attacker"
+
+  submitMustFail attacker do
+    createCmd ComposedSnapshot with
+      provider = truflation
+      streamId = "us_inflation_index"
+      value = 999.0
+      eventTime = 1712448000
+      publishedAt = 1712448060
+      taxonomyVersion = 1
+      primitivesHash = "fake"
+
+  return ()
