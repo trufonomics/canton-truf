@@ -46,7 +46,7 @@ pre-computed materialization pattern TRUF uses in production (`tn_cache`).
 TRUF's composed stream aggregation is a 680-line recursive SQL CTE. DAML has no SQL.
 
 **Solution**: Pre-compute off-ledger (same pattern as TRUF's `tn_cache`), publish results on Canton.
-The core tree evaluation is ~50 lines of Haskell. See Obsidian `canton-truf/Composed Stream Problem — Deep Dive.md`.
+The core tree evaluation is ~50 lines of Haskell.
 
 ## Test Suite
 
